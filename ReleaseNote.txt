@@ -1,0 +1,759 @@
+﻿Version 4.2 (02-12-2026)
+Parche para evitar que Prism cambie algun precio en una NC al momento de remover un cliente
+
+Version 4.1 (25-11-2026)
+Ajuste seteo desactivacion orig qty repecpcion
+
+Version 4.0 (18-11-2026)
+Subida de version de 1.35 a 4.0
+
+Version 1.35 (16-11-2026)
+Correcion funcion descuento empleados
+Se salta 1.34 para homologacion de version archivos
+
+Version 1.33 (10-11-2026)
+Eliminacion de doble Huella
+actualizacion versión del config 
+Log completo
+Control ticket de cambio  
+
+Version 1.32 (23-09-2026)
+Cambios descuentos funcionarios
+Actualización de guardado de datos en recepcion
+Validacion de error en insercion de medios de pago tarjetas manuales   
+
+Version 1.27 (11-05-2026)
+1.- Se agrega validacion de actualización por archivo 
+
+Version 1.26.10 (25-03-2026)
+1.- Se habilita opcion para ingresar mas de una marca-familia en inventario fisico
+2.- Se encriptan los usuarios de las api
+3.- Se habilita opcion de busqueda de documentos de tiendas inactivas
+4.- Se bloquea el campo origen qty en recepciones 
+5.- Se setea el tiempo máximo de ejecucion de php en 5 minutos
+
+Version 1.26.9 (23-02-2026)
+1.- Corrección control de errores de devolución Smart
+2.- Prevencio de campo vacio de autorización de Smart en devolucion integrada
+3.- agregado version en udf_float3
+
+Version 1.26.8 (17-11-2025)
+1.- Agregadas Sub razones 
+
+Versión 1.26.7 (17-09-2025)
+1.- Cambio validación de devoluciones. No permite devoluciones a la misma tienda
+
+Versión 1.26.6 (09-09-2025)
+1.- Cambio obtencion de cupones no funcionarios para eliminación
+2.- Agregado modal de consulta al realizar una devolucion
+
+Version 1.26.5 (21-08-2025)
+1.- Se agrega validación para no permitir anular pago efectivo cuando se encuentras vueltos
+
+Version 1.26.4 (30-06-2025)
+1.- Cambio de ModelService por llamado por Api en ConfigFE ya que causa descuedres en los montos con descuentos funcionario
+
+Version 1.26.3 (24-06-2025)
+1.- Correción valores errones con distintos flujos en cupones funcionario
+
+Version 1.26.2 (18-06-2025)
+1.- Correccion de calculo de montos acumulable en Cupones Funcionario
+2.- Cambio de etiqueta "colacion" por "almuerzo" en Marcadores de hora
+3.- Agregado campo faltante en llamado de updateItem para recepeciones con diferencia
+
+Version 1.26.1 (16-06-2025)
+1.- Eliminacion de archivo ConfigVO duplicado en customizations
+
+Version 1.26 (11-06-2025)
+1.- Se agrega bloque try/catch para el proceso de NC en cupones
+2.- Se actualiza la fecha de creación del documento al facturar
+
+Version 1.25 (03-06-2025)
+1.- Cambio para que descuento cupones no funcionarios se haga sobre el precio original de manera general
+
+Version 1.24.2 (30-05-2025)
+1- Cambio para cupones no funcionarios v1
+
+Verison 1.24.1 (29-05-2025)
+1.- Correcciones de calculo en el monto de la venta y valores finales en cupon no funcionario NC
+2.- Movimiento de llamado de la funcion de logCupones
+3.- Ajuste a la query de obtencion de datos de Cupones Nc de la venta
+
+Version 1.24 (27-05-2025)
+1.- Agregada validacion para permitir solo una entrada/salida por dia 
+2.- Agregada validacion de campos tipo de cupon en la tabla de configuracion
+
+Version 1.23 (26-05-2025)
+1.- Cambio completo de integracion cupones no funcionario
+
+Version 1.22.4 (21-04-2025)
+1.- Correccion implementación cupones no funcionario
+
+Version 1.22.3 (10-04-2025)
+1.- Se corrige continuacion de flujo cuando no encuentra cupones
+
+Version 1.22.2 (07-04-2025)
+1.- Se agrega logica para comparacion de medios de pago en NC desde e-commerce
+
+Version 1.22.1 (20-03-2025)
+1.- Se modifica busqueda de articulos en RS para dejar de buscar por Description2 y agregar un nuevo filtro por to_char(i.upc) = LTRIM('$sku', '0') 
+
+Version 1.22 (20-03-2025)
+1.- Correccion manejo de cupones cuando no tiene cupones
+
+Version 1.21 (19-03-2025)
+1.- Descuento de funcionario
+	1.1.- Se elimina validación de campo de mail y dni(según corresponda) para desc funcionario, 
+	ya que validación corresponde al servicio de promociones.
+	1.2.- Se agrega corrección para que se guarda el codigo de cupón funcionario en vta y dev
+	junto con cambio en la fecha que se envia al servicio de promociones donde se envia la fecha actual y no la fecha del document created_datetime
+2.- Sección de en la sessión de cliente en el proceso de vta.
+	2.1.- Cambio control de error en la busqueda de tipo (adress, mail, phono)
+	2.2.- Cambio en el mensaje de error, cuando ya existe un mail ingresado
+	2.3.- Cambio en setear un nuevo cliente, para dejarlo activo en la busqueda
+
+
+Version 1.20 (06-03-2025)
+1.- Agregado versión en archivo customizations
+2.- Cambio de pais en el api de google dentro de edición de cliente
+
+Version 1.19 (27-02-2025)
+1.- Cambio empleado por defecto en X
+
+Version 1.18 (10-02-2025)
+1.- Cambio de modal al mostrar con opcion de colación desactivada
+
+Version 1.17 (03-02-2025)
+1.- Cambio muestra de entrada/salida de colación en check in /out con huellero
+
+Version 1.16 (13-01-2025)
+1.- Cambio guardado de cashier con huellero
+
+Version 1.15 (06-01-2025)
+1.- Cambio filtro X
+2.- Corrección de devoluciones
+
+Version 1.14
+1.- Corrección de la recepción con diferencia desde el CD
+Version 1.13
+1.- Se elimina del listado de views en customizations default, el view x-out-partial
+2.- Corrección de la recepcion de transferencia en negativo
+
+Version 1.12
+1.- Mejor contor de mensajeria para el ingreso de horas con HS
+
+Version 1.11
+1.- Cambio a solo activar Todos en x
+2.- Logs para recepciones
+3.- Cambio en mensajes de error para soporte
+
+Version 1.10
+1.- Cambio para el x/z a nivel de información de reporte y nuevo método asociado en api-tekppy
+
+Version 1.9
+1.-Nuevo control de error especifico implementación del descuento cupón funcionario por permiso de usuario prims
+2- Cambio de JL = Lista de funcionario
+
+
+Version 1.8.1
+1.- Correccion comunicacion a hq y obtencion de tokens en DescuentoFuncionario
+
+Version 1.8
+1.- se deja en variables de configuracion, la url y credenciales del login tkp
+2.- Agregada lógica que busca documento desde HQ en NC para flujo con descuento funcionario
+3.- Corrección para pago de cupones diferente a Funcionario
+
+Version 1.7.9 (29-10-2024)
+
+1.- Correccion guardado de tender_name y type con devolucion integrada
+
+Version 1.7.8.B (28-10-2024)
+
+1. Controla el error de dev de venta normal, que tomaba flujo de cupon funcionario
+
+Version 1.7.8 (28-10-2024)
+
+1. Agregado cambio de query en api-tekppy y carpeta Logs
+
+Version 1.7.7 (25-10-2024)
+
+1.- No solicitar validación de permiso de usuario al presionar re-imprimir cuando cuente con un perfil con acceso.
+2.- Incorporar nuevo campo en la búsqueda de documento “Asociado” y revisar el “canal” que se visualiza => junto con la imagen, se presentó funcionalidad en la reunión de hoy  
+3.- Corrección casos levantados por MAX, guarda en los campos correcto la información de la tarjeta en la tender para los pagos manuales
+4.- Corrección pagos Mixtos 
+5.- Quitar coordenada cuando existe una diferencia en la recepción
+6. Lógica de aplicación de descuento funcionario 
+
+
+
+Version 1.7.6
+
+1.- Modificación campo "dev casa matriz", guardar en EDTDATA6, ya que EDTDATA4 actualmente guarda el número de cuotas
+2.- Actualización comportamiento creación de usuario (código) video enviado por Nola, (Se adjunta video)
+3.- Se actualiza el funcionamiento de la devolución manual (Se adjunta videos, de evidencia)
+4.- Añadir MDP y asociado en lista de transacciones (Se adjunta video)
+
+Version 1.7.5 (23-09-2024)
+	Correccion de errores en campos obligatorios en devolucion manual
+	Correccion de muestra de campo obligatorio del codigo postal para una Persona natural
+	Implementado transmicion de promociones
+	Agregado campo ambientacion en la tabla de configuraciones
+
+
+Version 1.7.4 (17-09-2024)
+	Corrección de validacion de medios de pago en devolucion con rpro9﻿
+	Se agregaron los campos metodo de pago y canal en la busqueda de transacciones
+
+Version 1.7.3 (06-09-2024)
+	Cambios de valores para el nombre de tarjeta y tipo de medio de pago en Tender_Credit_Card
+	Se agrego la cantidad de meses en eftdata4 en Tender_Credit_Card
+
+Version 1.7.2 (30-08-2024)
+	Se comenta lógica de huellero
+	Se guarda el responsable asociado a la tarjeta de coordenadas ingresada
+
+Version 1.7.1 (22-08-2024)
+	Integración RSamsonite
+	Corrección de nombre de Banco en Medios de Pago
+Version 1.7 (02-08-2024)
+	Corrección de cupones funcionario
+	Cambiar control de coordenas a perfiles de prims para los procesos de reimpresion y cambio de precio
+
+Versión 1.6.1 (18/07/2024)
+	Arreglo guardado de medios de pago en modo manual tc y devoluciones
+	Arreglo cajero y vendedor en ventana de transacción
+Version 1.6 Mexico (9/7/2024)
+	Arreglo devolución con multiples medios de pago y toma de la devolución
+	Cambio - valor a setear en tender_type_name (Tender_Credit_Card) y tender_type (Tender)
+	Agregado campos ef1 y ef2 en Tender_Credit_Card con el nombre completo de la tarjeta y tipo
+
+
+
+
+
+
+Versión 1.5 Mexico (5/7/2024)
+
+Fixed bug - codigo postal en persona natural
+Fixed visual - Buscar dir sin * cuando es pn
+Cambio - CAMPO REQUERIDO razones para devolver.
+Cambio - razón de devolución es requerido
+Cambio - Nombre tipo tarjeta
+
+Agregado - 3 new tenders
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Versión 1.4 Mexico (3/07/2024)
+Fixed bug - Huellero nueva transacción.
+Fixed bug - check in/out(necesario dar permiso si aparece error 412 al usuario que ingresa. col=admin tabla=employee)
+Cambio - Recivinginfo 
+Cambio - ValidateInvoice - No puede haber más de un tipo de item para la transacción.
+Cambio - MetodoPago - Coordenadas.
+Nuevo - Archivo Gethuella - Sin Huella y Con Huella para pruebas. NO BORRAR!
+
+ 
+
+
+
+
+Version 1.3 Mexico (30/06/2024)
+implementación de huellero en las opciones de transferencia, recepción y check in/out.
+
+
+Version 1.2 Mexico (08/06/2024)
+Version Inicial 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Hola hola!
