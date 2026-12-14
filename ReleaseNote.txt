@@ -1,5 +1,6 @@
 ﻿﻿Version 4.3 (10-12-2026)
 Se agrega logica Para RPRO9 con SQL SERVER
+Se agrega mejoras en doc_no para RS
 
 Version 4.2 (02-12-2026)
 Parche para evitar que Prism cambie algun precio en una NC al momento de remover un cliente

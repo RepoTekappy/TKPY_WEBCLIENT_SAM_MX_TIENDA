@@ -67,7 +67,7 @@ ButtonHooksManager.addHandler(['before_navPosTenderUpdateOnly','before_navPosTen
 				scope.document = invoiceDoc[0];
 				var fecha = getCurrentFormattedDate();
 
-				var version_wc = 4.1
+				var version_wc = 4.3
 
 				scope.document.udf_float3 = version_wc;
 

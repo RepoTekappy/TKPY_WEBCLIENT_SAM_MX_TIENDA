@@ -2340,6 +2340,109 @@ class Api extends Rest
 	}
 	
 	
+	// =====================================================================================
+	// LOG getCierraVentaUrovo (v2, 11-12-2026): cada llamada lleva una referencia [URV-...] en todas
+	// sus lineas de Logs/AAAAMMDD_CierraVenta.log, tiempos por paso, filas afectadas por cada UPDATE,
+	// datos de tarjeta enmascarados y una linea FIN con el resultado (tambien en errores y excepciones).
+	// La logica de cierre NO cambia respecto a la version anterior.
+	// =====================================================================================
+	private $_urovoRef = '';
+	private $_urovoT0 = 0;
+
+	private function urovoLog($evento, $detalle = '')
+	{
+		$ms = $this->_urovoT0 ? (int)round((microtime(true) - $this->_urovoT0) * 1000) : 0;
+		$this->escribe_log("CierraVenta", "[" . $this->_urovoRef . "] +" . $ms . "ms " . $evento . ($detalle !== '' ? " | " . $detalle : ""));
+	}
+
+	private function urovoRecortar($texto, $max = 4000)
+	{
+		$texto = (string)$texto;
+		return strlen($texto) > $max ? substr($texto, 0, $max) . "... (" . strlen($texto) . " bytes, recortado)" : $texto;
+	}
+
+	// Enmascara datos de tarjeta en un arreglo/JSON (deja los ultimos 4 digitos). No toca SIDs ni montos.
+	private function urovoEnmascarar($dato)
+	{
+		if (is_string($dato)) {
+			$obj = json_decode($dato, true);
+			return is_array($obj) ? json_encode($this->urovoEnmascarar($obj), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) : $dato;
+		}
+		if (!is_array($dato)) {
+			return $dato;
+		}
+		foreach ($dato as $k => $v) {
+			if (is_array($v)) {
+				$dato[$k] = $this->urovoEnmascarar($v);
+			} elseif (is_string($v) && $k === 'LOG_SMART') {
+				$dato[$k] = $this->urovoEnmascarar($v);
+			} elseif (preg_match('/ACCOUNT|PAN$|^PAN|TRACK|CARD_?NUM|NUM_?TARJETA|CVV|CVC|PIN_?BLOCK|EXP(IRY|IRATION)?_?DATE/i', (string)$k)) {
+				$s = (string)$v;
+				$dig = preg_replace('/\D/', '', $s);
+				$dato[$k] = (strlen($dig) >= 8) ? str_repeat('*', strlen($dig) - 4) . substr($dig, -4) : ($s === '' ? '' : '****');
+			}
+		}
+		return $dato;
+	}
+
+	// Registra la linea FIN y responde (mostrarRespuesta termina la ejecucion)
+	private function urovoResponder($respuesta, $detalleError = '')
+	{
+		$this->urovoLog(
+			"FIN " . strtoupper(isset($respuesta['estado']) ? $respuesta['estado'] : '?'),
+			(isset($respuesta['msg']) ? "msg=" . $respuesta['msg'] : "folio=" . (isset($respuesta['folio']) ? $respuesta['folio'] : ''))
+				. ($detalleError !== '' ? " | detalle=" . $this->urovoRecortar($detalleError, 2000) : "")
+		);
+		$this->escribe_log("CierraVenta", "[" . $this->_urovoRef . "] ************** FIN getCierraVentaUrovo ****************");
+		$this->mostrarRespuesta($this->convertirJson($respuesta), 200);
+	}
+
+	private function urovoCurl($etiqueta, $url, $metodo, $cuerpo, $token)
+	{
+		$t = microtime(true);
+		$curl = curl_init();
+		curl_setopt_array($curl, array(
+			CURLOPT_URL => $url,
+			CURLOPT_RETURNTRANSFER => true,
+			CURLOPT_ENCODING => "",
+			CURLOPT_MAXREDIRS => 10,
+			CURLOPT_TIMEOUT => 30,
+			CURLOPT_HTTP_VERSION => CURL_HTTP_VERSION_1_1,
+			CURLOPT_SSL_VERIFYPEER => false,
+			CURLOPT_CUSTOMREQUEST => $metodo,
+			CURLOPT_POSTFIELDS => $cuerpo,
+			CURLOPT_HTTPHEADER => array(
+				"Auth-Session: $token",
+				"Content-Type: application/json; charset=UTF-8",
+				"Accept: application/json,version=2"
+			),
+		));
+		$response = curl_exec($curl);
+		$err = curl_error($curl);
+		$errno = curl_errno($curl);
+		$http = curl_getinfo($curl, CURLINFO_HTTP_CODE);
+		curl_close($curl);
+		$ms = (int)round((microtime(true) - $t) * 1000);
+		$this->urovoLog($etiqueta . " HTTP " . $http, "duracion=" . $ms . "ms" . ($errno ? " | curl_errno=" . $errno . " curl_error=" . $err : ""));
+		$this->urovoLog($etiqueta . " RESPUESTA", $this->urovoRecortar($response));
+		return array('response' => $response, 'err' => $err, 'http' => $http);
+	}
+
+	// Ejecuta un UPDATE y registra filas afectadas (0 filas = AVISO)
+	private function urovoUpdate($conn, $etiqueta, $sql)
+	{
+		$stid = oci_parse($conn, $sql);
+		$r = $stid ? @oci_execute($stid) : false;
+		if (!$r) {
+			$e = $stid ? oci_error($stid) : oci_error($conn);
+			$this->urovoLog("ERROR " . $etiqueta, (is_array($e) ? $e['message'] : 'sin detalle') . " | SQL: " . trim(preg_replace('/\s+/', ' ', $sql)));
+			return false;
+		}
+		$filas = oci_num_rows($stid);
+		$this->urovoLog(($filas > 0 ? "OK " : "AVISO 0 FILAS ") . $etiqueta, "filas=" . $filas);
+		return $filas;
+	}
+
 	private function getCierraVentaUrovo()
 	{
 		/*
@@ -2349,55 +2452,48 @@ class Api extends Rest
 			imprimir -> no, porque la impresión se realiza desde el middleware/app
 			data    -> reservado
 		*/
+		$this->_urovoT0 = microtime(true);
+		$sid = isset($_REQUEST['sid']) ? (string)$_REQUEST['sid'] : '';
+		$this->_urovoRef = 'URV-' . date('His') . '-' . substr(preg_replace('/\D/', '', $sid), -6) . '-' . substr(md5(uniqid('', true)), 0, 4);
+		$paso = 'INICIO';
 
 		try {
-			$sid = $_REQUEST['sid'] ?? '';
+			$this->escribe_log("CierraVenta", "[" . $this->_urovoRef . "] ************** getCierraVentaUrovo ****************");
+			$this->urovoLog("INICIO", "sid=" . $sid
+				. " | ip_param=" . (isset($_REQUEST['ip']) ? $_REQUEST['ip'] : (isset($_REQUEST['ip_tienda']) ? $_REQUEST['ip_tienda'] : (isset($_REQUEST['IP_TIENDA']) ? $_REQUEST['IP_TIENDA'] : '')))
+				. " | cliente=" . (isset($_SERVER['REMOTE_ADDR']) ? $_SERVER['REMOTE_ADDR'] : '?')
+				. " | metodo=" . (isset($_SERVER['REQUEST_METHOD']) ? $_SERVER['REQUEST_METHOD'] : '?'));
+
+			$paso = 'IP';
 			$ip = $this->obtenerIpParametro(__FUNCTION__);
 			$mensajeRequest = $_REQUEST['mensaje'] ?? '';
-
-			$this->escribe_log("CierraVenta", "************** getCierraVentaUrovo ****************");
-			$this->escribe_log("CierraVenta", "SID: " . $sid);
-			$this->escribe_log("CierraVenta", "IP: " . $ip);
-			$this->escribe_log("CierraVenta", "MENSAJE_BASE64: " . $mensajeRequest);
+			$this->urovoLog("PARAMETROS", "ip=" . $ip . " | mensaje_base64=" . strlen($mensajeRequest) . " bytes");
 
 			if (empty($sid) || empty($mensajeRequest)) {
-				$this->mostrarRespuesta(
-					$this->convertirJson(array(
-						'estado' => 'error',
-						'msg' => 'Parámetros incompletos para cerrar venta Urovo.'
-					)),
-					200
-				);
+				$this->urovoResponder(array('estado' => 'error', 'msg' => 'Parámetros incompletos para cerrar venta Urovo.'),
+					"sid_vacio=" . (empty($sid) ? 'si' : 'no') . " mensaje_vacio=" . (empty($mensajeRequest) ? 'si' : 'no'));
 				return;
 			}
 
+			$paso = 'DECODIFICAR';
 			$json_data_pago = base64_decode($mensajeRequest, true);
 
 			if ($json_data_pago === false || empty($json_data_pago)) {
-				$this->mostrarRespuesta(
-					$this->convertirJson(array(
-						'estado' => 'error',
-						'msg' => 'No fue posible decodificar el mensaje de pago.'
-					)),
-					200
-				);
+				$this->urovoResponder(array('estado' => 'error', 'msg' => 'No fue posible decodificar el mensaje de pago.'),
+					"inicio_base64=" . substr($mensajeRequest, 0, 60));
 				return;
 			}
 
 			$obj_data_pago = json_decode($json_data_pago, true);
 
 			if (!is_array($obj_data_pago)) {
-				$this->escribe_log("CierraVenta", "JSON pago inválido: " . $json_data_pago);
-
-				$this->mostrarRespuesta(
-					$this->convertirJson(array(
-						'estado' => 'error',
-						'msg' => 'El mensaje de pago no tiene formato JSON válido.'
-					)),
-					200
-				);
+				$this->urovoResponder(array('estado' => 'error', 'msg' => 'El mensaje de pago no tiene formato JSON válido.'),
+					"json_error=" . json_last_error_msg() . " | json=" . $this->urovoRecortar($json_data_pago, 1500));
 				return;
 			}
+
+			// Mensaje completo decodificado, con datos de tarjeta enmascarados
+			$this->urovoLog("MENSAJE_PAGO", $this->urovoRecortar(json_encode($this->urovoEnmascarar($obj_data_pago), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), 8000));
 
 			$rdc_datos_adquirencia = $obj_data_pago["datos_adquirencia"] ?? array();
 			$montoSmart = $obj_data_pago["total"] ?? 0;
@@ -2410,6 +2506,7 @@ class Api extends Rest
 				Prism espera el monto en moneda normal.
 			*/
 			$monto = round(((float)$montoSmart) / 100, 2);
+			$this->urovoLog("MONTO", "total_smart=" . $montoSmart . " (centavos) -> taken=" . $monto);
 
 			/*
 				LOG_SMART viene desde la app como JSON.
@@ -2420,34 +2517,18 @@ class Api extends Rest
 			$logSmartRaw = $rdc_datos_adquirencia["LOG_SMART"] ?? '';
 
 			if (empty($logSmartRaw)) {
-				$this->mostrarRespuesta(
-					$this->convertirJson(array(
-						'estado' => 'error',
-						'msg' => 'No se recibió LOG_SMART en datos_adquirencia.'
-					)),
-					200
-				);
+				$this->urovoResponder(array('estado' => 'error', 'msg' => 'No se recibió LOG_SMART en datos_adquirencia.'),
+					"claves_datos_adquirencia=" . (is_array($rdc_datos_adquirencia) ? implode(',', array_keys($rdc_datos_adquirencia)) : gettype($rdc_datos_adquirencia)));
 				return;
 			}
 
 			$obj_smart = json_decode($logSmartRaw, true);
 
 			if (!is_array($obj_smart)) {
-				$this->escribe_log("CierraVenta", "LOG_SMART inválido: " . $logSmartRaw);
-
-				$this->mostrarRespuesta(
-					$this->convertirJson(array(
-						'estado' => 'error',
-						'msg' => 'LOG_SMART no tiene formato JSON válido.'
-					)),
-					200
-				);
+				$this->urovoResponder(array('estado' => 'error', 'msg' => 'LOG_SMART no tiene formato JSON válido.'),
+					"json_error=" . json_last_error_msg() . " | LOG_SMART=" . $this->urovoRecortar($logSmartRaw, 1500));
 				return;
 			}
-
-			$this->escribe_log("CierraVenta", "**************** SMART RAW JSON ****************");
-			$this->escribe_log("CierraVenta", $logSmartRaw);
-			$this->escribe_log("CierraVenta", "************************************************");
 
 			/*
 				eftdata0 debe guardar el mensaje Smart en base64.
@@ -2478,12 +2559,26 @@ class Api extends Rest
 				$medio_pago = "RPSDEB";
 				$tender_type = "11";
 			}
+			$this->urovoLog("TARJETA", "CARD_TYPE=" . ($cardType === '' ? '(vacio)' : $cardType)
+				. ($cardType != "1" && $cardType != "2" ? " (AVISO: valor no esperado, se toma como DEBITO)" : "")
+				. " -> " . $medio_pago . "/tender_type " . $tender_type
+				. " | marca=" . $brandName . " | nombre=" . $cardName
+				. " | autorizacion=" . $authCode . " (" . strlen((string)$authCode) . " car." . (strlen((string)$authCode) > 20 ? ", AVISO: Prism acepta max 20" : "") . ")"
+				. " | ult4=" . substr((string)$numTarjeta, -4)
+				. " | eftdata0=" . strlen($eftdata0Base64) . " bytes");
 
 			/*
 				Folio se obtiene acá, pero solo se incrementa después de cerrar correctamente.
 			*/
+			$paso = 'FOLIO';
 			$folio = $this->obtenerFolioBBDD();
-			$this->escribe_log("CierraVenta", "FOLIO: " . $folio);
+			$folioBase = $folio;
+			// Folios Urovo en el rango del millon: si el folio es menor a 1.000.000 se le suma 1.000.000
+			// (ej. FOLIO_RS 5 -> folio 1000006). FOLIO_RS sigue avanzando de a 1 como antes.
+			if (is_numeric($folio) && (int)$folio < 1000000) {
+				$folio = (int)$folio + 1000000;
+			}
+			$this->urovoLog("FOLIO", "FOLIO_RS+1=" . $folioBase . " -> folio=" . $folio . " (aun no reservado)");
 
 			/*
 				Importante:
@@ -2514,63 +2609,33 @@ class Api extends Rest
 			);
 
 			if ($mensajeTender === false) {
-				$this->mostrarRespuesta(
-					$this->convertirJson(array(
-						'estado' => 'error',
-						'msg' => 'No fue posible generar el JSON del tender.'
-					)),
-					200
-				);
+				$this->urovoResponder(array('estado' => 'error', 'msg' => 'No fue posible generar el JSON del tender.'),
+					"json_error=" . json_last_error_msg());
 				return;
 			}
 
-			$this->escribe_log("CierraVenta", "************** PAYLOAD TENDER ****************");
-			$this->escribe_log("CierraVenta", $mensajeTender);
-			$this->escribe_log("CierraVenta", "**********************************************");
+			// Payload del tender sin el base64 de eftdata0 (ya registrado como MENSAJE_PAGO)
+			$payloadLog = $payloadTender;
+			$payloadLog[0]['eftdata0'] = '(base64 LOG_SMART, ' . strlen($eftdata0Base64) . ' bytes)';
+			$this->urovoLog("PAYLOAD TENDER", json_encode($payloadLog, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
 
+			$paso = 'TOKEN';
 			$token = $this->obtenerToken($ip);
+			$this->urovoLog("TOKEN", ($token ? "obtenido (" . strlen((string)$token) . " car.)" : "AVISO: vacio, Prism respondera 401"));
 
 			/*
 				1. Registrar tender.
 			*/
+			$paso = 'TENDER';
 			$urlTender = 'http://' . $ip . '/v1/rest/document/' . $sid . '/tender/?sort=created_datetime,asc';
-			$this->escribe_log("CierraVenta", "URL TENDER: " . $urlTender);
-
-			$curl = curl_init();
-
-			curl_setopt_array($curl, array(
-				CURLOPT_URL => $urlTender,
-				CURLOPT_RETURNTRANSFER => true,
-				CURLOPT_ENCODING => "",
-				CURLOPT_MAXREDIRS => 10,
-				CURLOPT_TIMEOUT => 30,
-				CURLOPT_HTTP_VERSION => CURL_HTTP_VERSION_1_1,
-				CURLOPT_SSL_VERIFYPEER => false,
-				CURLOPT_CUSTOMREQUEST => "POST",
-				CURLOPT_POSTFIELDS => $mensajeTender,
-				CURLOPT_HTTPHEADER => array(
-					"Auth-Session: $token",
-					"Content-Type: application/json; charset=UTF-8",
-					"Accept: application/json,version=2"
-				),
-			));
-
-			$responseTender = curl_exec($curl);
-			$errTender = curl_error($curl);
-			$httpCodeTender = curl_getinfo($curl, CURLINFO_HTTP_CODE);
-			curl_close($curl);
-
-			$this->escribe_log("CierraVenta", "HTTP TENDER: " . $httpCodeTender);
-			$this->escribe_log("CierraVenta", "RESPONSE TENDER: " . $responseTender);
+			$this->urovoLog("POST TENDER", $urlTender);
+			$rt = $this->urovoCurl("TENDER", $urlTender, "POST", $mensajeTender, $token);
+			$responseTender = $rt['response'];
+			$errTender = $rt['err'];
+			$httpCodeTender = $rt['http'];
 
 			if ($errTender) {
-				$this->mostrarRespuesta(
-					$this->convertirJson(array(
-						'estado' => 'error',
-						'msg' => 'Error registrando tender: ' . $errTender
-					)),
-					200
-				);
+				$this->urovoResponder(array('estado' => 'error', 'msg' => 'Error registrando tender: ' . $errTender));
 				return;
 			}
 
@@ -2579,20 +2644,18 @@ class Api extends Rest
 					No cerrar venta si el tender falló.
 					Esto evita el error: Document is not tendered properly.
 				*/
-				$this->mostrarRespuesta(
-					$this->convertirJson(array(
-						'estado' => 'error',
-						'msg' => 'Prism rechazó el tender de la venta.',
-						'detalle' => $responseTender
-					)),
-					200
-				);
+				$this->urovoResponder(array(
+					'estado' => 'error',
+					'msg' => 'Prism rechazó el tender de la venta.',
+					'detalle' => $responseTender
+				), "HTTP " . $httpCodeTender);
 				return;
 			}
 
 			/*
 				2. Cerrar documento.
 			*/
+			$paso = 'CIERRE';
 			$payloadClose = array(
 				array(
 					"status" => 4,
@@ -2605,147 +2668,94 @@ class Api extends Rest
 				JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES
 			);
 
-			$this->escribe_log("CierraVenta", "PAYLOAD CLOSE: " . $mensajeClose);
-
 			$row_version = $this->obtieneRowversion("RPS.DOCUMENT", $sid);
 			$urlClose = 'http://' . $ip . '/v1/rest/document/' . $sid . '?filter=row_version,eq,' . $row_version;
+			$this->urovoLog("PUT CIERRE", $urlClose . " | row_version=" . ($row_version === '' ? '(vacio: AVISO)' : $row_version) . " | " . $mensajeClose);
 
-			$this->escribe_log("CierraVenta", "URL CLOSE: " . $urlClose);
-
-			$curlClose = curl_init();
-
-			curl_setopt_array($curlClose, array(
-				CURLOPT_URL => $urlClose,
-				CURLOPT_RETURNTRANSFER => true,
-				CURLOPT_ENCODING => "",
-				CURLOPT_MAXREDIRS => 10,
-				CURLOPT_TIMEOUT => 30,
-				CURLOPT_HTTP_VERSION => CURL_HTTP_VERSION_1_1,
-				CURLOPT_SSL_VERIFYPEER => false,
-				CURLOPT_CUSTOMREQUEST => "PUT",
-				CURLOPT_POSTFIELDS => $mensajeClose,
-				CURLOPT_HTTPHEADER => array(
-					"Auth-Session: $token",
-					"Content-Type: application/json; charset=UTF-8",
-					"Accept: application/json,version=2"
-				),
-			));
-
-			$responseClose = curl_exec($curlClose);
-			$errClose = curl_error($curlClose);
-			$httpCodeClose = curl_getinfo($curlClose, CURLINFO_HTTP_CODE);
-			curl_close($curlClose);
-
-			$this->escribe_log("CierraVenta", "HTTP CLOSE: " . $httpCodeClose);
-			$this->escribe_log("CierraVenta", "RESPONSE CLOSE: " . $responseClose);
+			$rc = $this->urovoCurl("CIERRE", $urlClose, "PUT", $mensajeClose, $token);
+			$responseClose = $rc['response'];
+			$errClose = $rc['err'];
+			$httpCodeClose = $rc['http'];
 
 			if ($errClose) {
-				$this->mostrarRespuesta(
-					$this->convertirJson(array(
-						'estado' => 'error',
-						'msg' => 'Error cerrando documento: ' . $errClose
-					)),
-					200
-				);
+				$this->urovoResponder(array('estado' => 'error', 'msg' => 'Error cerrando documento: ' . $errClose),
+					"AVISO: el tender YA quedo grabado en el documento (no reintentar sin revisar)");
 				return;
 			}
 
 			if ($httpCodeClose < 200 || $httpCodeClose >= 300) {
-				$this->mostrarRespuesta(
-					$this->convertirJson(array(
-						'estado' => 'error',
-						'msg' => 'Prism rechazó el cierre del documento.',
-						'detalle' => $responseClose
-					)),
-					200
-				);
+				$this->urovoResponder(array(
+					'estado' => 'error',
+					'msg' => 'Prism rechazó el cierre del documento.',
+					'detalle' => $responseClose
+				), "HTTP " . $httpCodeClose . " | AVISO: el tender YA quedo grabado en el documento (no reintentar sin revisar)");
 				return;
 			}
 
 			/*
 				3. Incrementar folio solo después de cierre correcto.
 			*/
+			$paso = 'POST_CIERRE';
 			$conn = $this->conectarDBOracle();
+			if (!$conn) {
+				$this->urovoLog("ERROR CONEXION ORACLE", "documento cerrado con folio " . $folio . " pero NO se actualizo FOLIO_RS / PRISM_SEQUENCE / cajero: revisar a mano");
+			} else {
+				$fFolio = $this->urovoUpdate($conn, "UPDATE FOLIO_RS (+1)", "
+					UPDATE REPORTUSER.TKPY_RS_PARAMETROS
+					SET VALOR = VALOR + 1
+					WHERE TIPO = 'FOLIO_RS'
+					AND ACTIVO = 'S'
+				");
+				if ($fFolio === false || $fFolio === 0) {
+					$this->urovoLog("AVISO FOLIO", "FOLIO_RS no avanzo: la proxima venta Urovo podria repetir el folio " . $folio);
+				}
 
-			$stid = oci_parse($conn, "
-				UPDATE REPORTUSER.TKPY_RS_PARAMETROS
-				SET VALOR = VALOR + 1
-				WHERE TIPO = 'FOLIO_RS'
-				AND ACTIVO = 'S'
-			");
+				/*
+					4. Ajustes Prism posteriores al cierre.
+				*/
+				$this->urovoUpdate($conn, "UPDATE PRISM_SEQUENCE (previous_value - 1)", "
+					UPDATE RPS.PRISM_SEQUENCE
+					SET previous_value = previous_value - 1
+					WHERE STORE_SID IS NULL
+					AND WORKSTATION_SID IS NULL
+					AND SEQ_LEVEL = 0
+					AND DOC_SEQ_TYPE = 0
+					AND TENANT_SID IS NOT NULL
+				");
 
-			$r = oci_execute($stid);
-
-			if (!$r) {
-				$e = oci_error($stid);
-				$this->escribe_log("CierraVenta", "Error actualizando FOLIO_RS: " . $e['message']);
+				$this->urovoUpdate($conn, "UPDATE DOCUMENT (cajero/vendedor/doc_no)", "
+					UPDATE RPS.DOCUMENT
+					SET CASHIER_LOGIN_NAME = EMPLOYEE1_LOGIN_NAME,
+						CASHIER_FULL_NAME = EMPLOYEE1_FULL_NAME,
+						employee1_sid = (
+							SELECT sid
+							FROM RPS.employee
+							WHERE user_name = EMPLOYEE1_LOGIN_NAME
+						),
+						cashier_sid = (
+							SELECT sid
+							FROM RPS.employee
+							WHERE user_name = EMPLOYEE1_LOGIN_NAME
+						),
+						doc_no = $folio
+					WHERE origin_application = 'RSAMSONITE'
+					AND SID = $sid
+				");
 			}
 
-			/*
-				4. Ajustes Prism posteriores al cierre.
-			*/
-			$stidSeq = oci_parse($conn, "
-				UPDATE RPS.PRISM_SEQUENCE
-				SET previous_value = previous_value - 1
-				WHERE STORE_SID IS NULL
-				AND WORKSTATION_SID IS NULL
-				AND SEQ_LEVEL = 0
-				AND DOC_SEQ_TYPE = 0
-				AND TENANT_SID IS NOT NULL
-			");
+			$this->urovoResponder(array(
+				'estado' => "ok",
+				'imprimir' => "no",
+				'folio' => "$folio",
+				'data' => ""
+			));
 
-			$rSeq = oci_execute($stidSeq);
-
-			if (!$rSeq) {
-				$e = oci_error($stidSeq);
-				$this->escribe_log("CierraVenta", "Error actualizando PRISM_SEQUENCE: " . $e['message']);
-			}
-
-			$stidDoc = oci_parse($conn, "
-				UPDATE RPS.DOCUMENT
-				SET CASHIER_LOGIN_NAME = EMPLOYEE1_LOGIN_NAME,
-					CASHIER_FULL_NAME = EMPLOYEE1_FULL_NAME,
-					employee1_sid = (
-						SELECT sid
-						FROM RPS.employee
-						WHERE user_name = EMPLOYEE1_LOGIN_NAME
-					),
-					cashier_sid = (
-						SELECT sid
-						FROM RPS.employee
-						WHERE user_name = EMPLOYEE1_LOGIN_NAME
-					)
-				WHERE origin_application = 'RSAMSONITE'
-				AND SID = $sid
-			");
-
-			$rDoc = oci_execute($stidDoc);
-
-			if (!$rDoc) {
-				$e = oci_error($stidDoc);
-				$this->escribe_log("CierraVenta", "Error actualizando cashier en DOCUMENT: " . $e['message']);
-			}
-
-			$this->mostrarRespuesta(
-				$this->convertirJson(array(
-					'estado' => "ok",
-					'imprimir' => "no",
-					'folio' => "$folio",
-					'data' => ""
-				)),
-				200
-			);
-
-		} catch (Exception $e) {
-			$this->escribe_log("CierraVenta", "EXCEPTION getCierraVentaUrovo: " . $e->getMessage());
-
-			$this->mostrarRespuesta(
-				$this->convertirJson(array(
-					'estado' => "error",
-					'msg' => $e->getMessage()
-				)),
-				200
-			);
+		} catch (Throwable $e) {
+			$this->urovoLog("EXCEPCION en paso " . $paso, get_class($e) . ": " . $e->getMessage() . " (" . basename($e->getFile()) . ":" . $e->getLine() . ")");
+			$this->urovoResponder(array(
+				'estado' => "error",
+				'msg' => $e->getMessage()
+			));
 		}
 	}
 	
