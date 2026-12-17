@@ -357,7 +357,7 @@ class Api extends Rest
 			$l[] = 'Endpoint           : api-arpis/Api.php?url=' . (isset($_REQUEST['url']) ? $_REQUEST['url'] : '') . '  (funcion ' . $llamador . ')';
 			$l[] = 'Equipo tienda      : ' . gethostname() . '  IP servidor ' . (isset($_SERVER['SERVER_ADDR']) ? $_SERVER['SERVER_ADDR'] : '?')
 				. '  IP POS cliente ' . (isset($_SERVER['REMOTE_ADDR']) ? $_SERVER['REMOTE_ADDR'] : '?');
-			$l[] = 'Sistema / PHP      : ' . php_uname('s r v') . ' | PHP ' . PHP_VERSION . ' ' . (PHP_INT_SIZE * 8) . ' bits '
+			$l[] = 'Sistema / PHP      : ' . php_uname('s') . ' ' . php_uname('r') . ' ' . php_uname('v') . ' | PHP ' . PHP_VERSION . ' ' . (PHP_INT_SIZE * 8) . ' bits '
 				. ((defined('ZEND_THREAD_SAFE') && ZEND_THREAD_SAFE) ? 'TS' : 'NTS');
 			$l[] = 'Extensiones        : pdo_sqlsrv=' . (extension_loaded('pdo_sqlsrv') ? 'SI' : 'NO')
 				. ' pdo_odbc=' . (extension_loaded('pdo_odbc') ? 'SI' : 'NO')
@@ -388,7 +388,7 @@ class Api extends Rest
 			}
 			$l[] = $sep;
 			$this->escribe_log("Rpro9", "\r\n" . implode("\r\n", $l));
-		} catch (Exception $e) {
+		} catch (Throwable $e) {
 			$this->escribe_log("Rpro9", "ERROR RPRO9 ref " . $ref . ": " . $mensajeGeneral . " (no se pudo armar el detalle: " . $e->getMessage() . ")");
 		}
 		return $ref;
@@ -2225,7 +2225,7 @@ private function getReversaCloudPromoNoFunc()
 												,'' AS DIRECCION
 												,s.store_no AS TIENDAORIG
 												,s.store_name AS NOMTIENORIG
-											FROM cms.invoice i, cms.store s
+											FROM invoice i, store s
 											WHERE i.sbs_no = 4
 											AND i.store_no = ?
 											AND i.invc_no = ?
@@ -2272,7 +2272,7 @@ private function getReversaCloudPromoNoFunc()
 														,it.price AS PRECIOUNITARIO
 														,it.qty AS CANTIDAD
 														,it.price * it.qty AS TOTAL
-													FROM cms.invoice i, cms.invc_item it, cms.invn_sbs inv
+													FROM invoice i, invc_item it, invn_sbs inv
 													WHERE i.sbs_no = 4
 													AND i.store_no = ?
 													AND i.invc_no = ?
@@ -3207,7 +3207,7 @@ private function getReversaCloudPromoNoFunc()
 					//
 					$resTender = $this->consultarRpro9(
 						"SELECT tender_type FROM cms.invc_tender WHERE invc_sid = ".$sid."",
-						"SELECT tender_type AS TENDER_TYPE FROM cms.invc_tender WHERE invc_sid = ?",
+						"SELECT tender_type AS TENDER_TYPE FROM invc_tender WHERE invc_sid = ?",
 						array($sid)
 					);
 					if (!$resTender['ok']) {
